@@ -23,7 +23,11 @@ pub struct UpdateInfo {
 /// Only installs the updater can replace in place: the per-user setup (NSIS), the macOS app
 /// and the AppImage. MSI (per-machine) would get a second, per-user copy, deb/rpm belong to the
 /// package manager and the portable zip must stay portable — those get the website instead.
+// Customized builds are updated from source, never by upstream binary replacement.
+fn upstream_updates_enabled() -> bool { false }
+
 fn can_self_update() -> bool {
+    if !upstream_updates_enabled() { return false; }
     use tauri::utils::config::BundleType;
     // Microsoft Store installs are updated by the Store.
     if crate::packaged::is_packaged() {
@@ -45,6 +49,7 @@ fn can_self_update() -> bool {
 
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> CmdResult<Option<UpdateInfo>> {
+    if !upstream_updates_enabled() { return Ok(None); }
     // The Store installs updates itself: never offer a download from GitHub there.
     if crate::packaged::is_packaged() {
         return Ok(None);
