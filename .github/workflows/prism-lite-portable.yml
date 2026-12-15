@@ -1,6 +1,24 @@
 name: Prism Lite Portable (manual)
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [validate, build, release]
+        default: build
+      validation:
+        description: Additional tests not available locally
+        type: choice
+        options: [none, frontend, rust, all]
+        default: none
+      validated_sha:
+        description: Exact locally accepted commit SHA (required for release)
+        type: string
+        required: false
+      release_tag:
+        description: New release tag (required for release)
+        type: string
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -15,13 +33,126 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: lite
+          ref: ${{ github.ref_name == 'lite' && github.sha || 'lite' }}
           persist-credentials: false
       - name: Record source commit
         id: source
         shell: pwsh
         run: |
-          "sha=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
+          $sha = git rev-parse HEAD
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+          if ($env:MODE -eq 'release' -and ($env:VALIDATED_SHA -ne $sha -or $env:RELEASE_TAG -notmatch '^prism-lite-v[0-9]+\.[0-9]+\.[0-9]+-lite\.[0-9]+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+          components: clippy,rustfmt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            extension/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: prism-lite-windows-x64-v1-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}-${{ github.sha }}
+          restore-keys: |
+            prism-lite-windows-x64-v1-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}-
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          npm ci --prefix app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --prefix extension
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Frontend checks
+        if: inputs.validation == 'frontend'
+        shell: pwsh
+        run: |
+          foreach ($project in 'app','extension') {
+            foreach ($command in 'typecheck','test') {
+              npm run $command --prefix $project
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          }
+      - name: Rust checks
+        if: inputs.validation == 'rust'
+        shell: pwsh
+        run: |
+          npm run build --prefix app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build --prefix extension
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/build-sidecar.mjs --debug
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked --workspace --no-fail-fast
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Full checks
+        if: inputs.validation == 'all'
+        shell: pwsh
+        run: ./scripts/lite/test-baseline.ps1
+      - name: Build extension
+        if: inputs.mode != 'validate'
+        run: npm run build --prefix extension
+      - name: Build portable executable
+        if: inputs.mode != 'validate'
+        working-directory: app
+        shell: pwsh
+        run: |
+          node ../scripts/build-sidecar.mjs --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npx tauri build --target x86_64-pc-windows-msvc --no-bundle
+      - name: Package and checksum
+        if: inputs.mode != 'validate'
+        shell: pwsh
+        run: |
+          ./scripts/make-portable.ps1
+          New-Item -ItemType Directory -Force out | Out-Null
+          $version = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $label = if ($env:RELEASE_TAG) { $env:RELEASE_TAG -replace '^prism-lite-v','' } else { "$version-$(git rev-parse --short HEAD)" }
+          $zip = "Prism-Lite-$label-windows-x64-portable.zip"
+          Copy-Item "packaging/out/Prism-$version-windows-x64-portable.zip" "out/$zip"
+          $hash = (Get-FileHash "out/$zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content out/SHA256SUMS.txt "$hash  $zip" -Encoding ascii
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: inputs.mode != 'validate'
+        with:
+          name: prism-lite-portable
+          path: out/*
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: inputs.mode == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: prism-lite-portable
+          path: out
+      - name: Publish test prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release create "$RELEASE_TAG" out/* --repo "$GITHUB_REPOSITORY" --target '${{ needs.build.outputs.source_sha }}' --title "$RELEASE_TAG (Portable)" --prerelease --notes "Minimal customization; Torrent retained. Unsigned Windows x64 portable test build. Local acceptance SHA supplied by operator; additional checks selected at dispatch. Browser E2E and real-device results are not inferred. Do not run alongside official Prism because browser registration is shared."
+)) { throw 'Release requires exact accepted SHA and a new valid release tag' }
+          if ($env:MODE -eq 'validate' -and $env:VALIDATION -eq 'none') { throw 'Select validation scope' }
+        env:
+          MODE: ${{ inputs.mode }}
+          VALIDATED_SHA: ${{ inputs.validated_sha }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          VALIDATION: ${{ inputs.validation }}
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
           toolchain: stable
