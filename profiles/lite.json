@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "profile": "prism-lite",
+  "status": "design-only-not-wired-to-build",
+  "upstream_baseline": "v1.3.4",
+  "target": [
+    "windows-x64"
+  ],
+  "keep": [
+    "http_https",
+    "ftp_ftps",
+    "segmented_downloads",
+    "pause_resume",
+    "browser_capture",
+    "video_hls_dash",
+    "yt_dlp_ffmpeg",
+    "categories",
+    "batch",
+    "queues",
+    "scheduler",
+    "speed_limit",
+    "checksums",
+    "antivirus_scan",
+    "languages_vi_en"
+  ],
+  "exclude_from_lite_build": [
+    "torrent_magnet",
+    "huggingface_models",
+    "mcp_agent_server",
+    "site_grabber",
+    "media_conversion_extras"
+  ],
+  "optional_disabled_by_default": [
+    "drop_zone"
+  ],
+  "ui": {
+    "style": "compact",
+    "animations": "reduced",
+    "themes": [
+      "light",
+      "dark"
+    ]
+  },
+  "release": {
+    "automatic": false,
+    "updater": "disabled-until-independent-signing",
+    "github_actions": "no-automatic-execution-approved"
+  }
+}
