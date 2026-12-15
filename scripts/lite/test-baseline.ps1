@@ -1,6 +1,6 @@
 # Run manually on Windows with Rust >=1.88, Node 24, npm and VS Build Tools installed.
 [CmdletBinding()]
-param([switch]$InstallDependencies, [switch]$IncludeExtensionE2E)
+param([switch]$InstallDependencies, [switch]$IncludeExtensionE2E, [switch]$BuildWindows)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -27,7 +27,15 @@ try {
   Run 'UI tests' 'npm' @('test','--prefix','app')
   Run 'Extension typecheck' 'npm' @('run','typecheck','--prefix','extension')
   Run 'Extension tests' 'npm' @('test','--prefix','extension')
-  if ($IncludeExtensionE2E) { Run 'Extension E2E' 'npm' @('run','e2e','--prefix','extension') }
-  Write-Host 'PASS: selected local baseline gates. Release build and real-device benchmarks remain separate.'
+  if ($IncludeExtensionE2E) {
+    Run 'Build release native host' 'cargo' @('build','-p','prism-native-host','--release')
+    Run 'Extension E2E' 'npm' @('run','e2e','--prefix','extension')
+  } else { Write-Host 'SKIPPED: Extension E2E (opt-in; use isolated Windows account).' }
+  if ($BuildWindows) {
+    Run 'Windows installer build' 'npm' @('run','tauri:build','--prefix','app','--','--bundles','nsis')
+    & (Join-Path $root 'scripts/make-portable.ps1')
+    if (-not $?) { throw 'Portable packaging failed.' }
+  } else { Write-Host 'SKIPPED: Windows installer and portable build.' }
+  Write-Host 'PASS: selected local baseline gates. Review skipped gates; real-device benchmarks remain separate.'
 }
 finally { Pop-Location }
