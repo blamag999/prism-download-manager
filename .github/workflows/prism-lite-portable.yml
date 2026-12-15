@@ -10,11 +10,18 @@ jobs:
   build:
     if: github.repository == 'blamag999/prism-download-manager'
     runs-on: windows-latest
+    outputs:
+      source_sha: ${{ steps.source.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: c36bb4fc11543a304578040e974a3b8d45816ac5
+          ref: lite
           persist-credentials: false
+      - name: Record source commit
+        id: source
+        shell: pwsh
+        run: |
+          "sha=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
           toolchain: stable
@@ -67,4 +74,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create prism-lite-v1.3.4-lite.1 out/* --repo "$GITHUB_REPOSITORY" --target c36bb4fc11543a304578040e974a3b8d45816ac5 --title "Prism Lite v1.3.4-lite.1 (Portable)" --prerelease --notes "Minimal customization; Torrent retained. Unsigned Windows x64 portable test build. Automated tests required; browser E2E and real-device validation pending. Do not run alongside official Prism because browser registration is shared."
+          gh release create prism-lite-v1.3.4-lite.1 out/* --repo "$GITHUB_REPOSITORY" --target '${{ needs.build.outputs.source_sha }}' --title "Prism Lite v1.3.4-lite.1 (Portable)" --prerelease --notes "Minimal customization; Torrent retained. Unsigned Windows x64 portable test build. Automated tests required; browser E2E and real-device validation pending. Do not run alongside official Prism because browser registration is shared."
