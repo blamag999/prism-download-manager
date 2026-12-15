@@ -1849,7 +1849,11 @@ mod tests {
         let http = Http::new(&VideoOptions::default()).unwrap();
         let asset = "ffmpeg-master-latest-linux64-gpl.tar.xz";
         let repo = "BtbN/FFmpeg-Builds";
-        let tag = http.latest_tag(repo).await.unwrap();
+        // Match the installer when the renamed repository redirects without a tag.
+        let tag = http
+            .latest_tag(repo)
+            .await
+            .unwrap_or_else(|_| "latest".into());
         let sums = http
             .text(&release_url(repo, &tag, "checksums.sha256"))
             .await
