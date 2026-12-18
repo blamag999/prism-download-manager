@@ -1,7 +1,102 @@
-# Prism 1.3.4 — One beam. Many rays.
+# Prism 1.4.0 — Send faster with Prism
 
 A fast, open-source download manager for Windows, Linux and macOS, with browser integration
 and video downloads.
+
+## What's new in 1.4.0
+
+* **Prism Send (beta).** *Tools* → *Prism Send* sends files, whole folders and text to phones and
+  computers on the same Wi‑Fi or network, and receives them. Devices find each other by
+  themselves (or by address on networks that hide them); phones use the free LocalSend app, which
+  speaks the same open protocol. Pick what to send from your finished downloads, drop files from
+  anywhere, or right-click downloads → *Send with Prism Send…*. Each device has a name (*Blue
+  Beam*, *Pink Beam*… or your own), and you accept or decline what comes in (favourite devices can
+  send without asking; a PIN can be required). Received files go to a *Prism Send* folder in your
+  downloads folder and show up in the download list. Between two Prisms, big files go over several connections.
+  Everything travels encrypted, straight between the two devices. Prism receives only while the
+  Prism Send window is open. It is new, so it is marked *beta*.
+* **Setup guide.** Settings → *General* → *Start the guide* walks through the language (on a
+  globe), the look, the layout (with a picture of the main window), downloads and windows, from a
+  starting point (*Simple*, *Balanced* or *Power user*), and shows what changed before *Save*.
+  Nothing changes until then; *Cancel* puts everything back. New installs are offered it at the end
+  of the welcome.
+* **Archives unpack themselves** ([#339](https://github.com/FortoGraphy/prism-download-manager/issues/339), [#345](https://github.com/FortoGraphy/prism-download-manager/issues/345)). Settings → *Downloads* → *Extract archives
+  when they finish*: ZIP, 7z, RAR and tar (gz, xz, bz2, zst) files go into a new folder named after
+  the archive, next to it. Saved passwords are tried in order, a protected archive asks for one, and
+  split archives wait for all their parts. The archive can be deleted afterwards. Off by default;
+  *Extract here* in the list's menu and the *Download complete* window work for any archive.
+* **Open files when they finish** ([#391](https://github.com/FortoGraphy/prism-download-manager/issues/391)). Tick *Open when finished* in the download window, or
+  turn it on for types like PDF in Settings → *Downloads*. Programs and scripts never open by
+  themselves.
+* **Lightweight mode** ([#396](https://github.com/FortoGraphy/prism-download-manager/issues/396)). Settings → *Appearance* → *Lightweight mode*, for older graphics
+  cards and slow PCs: no glass, window material, shadows or animations. Download windows now also
+  draw only what changes, and minimized windows stop drawing.
+* **Announcements.** Now and then Prism may show news from its authors (a new community, a
+  survey). It downloads one small file from GitHub for them and sends nothing about you;
+  *Don't show announcements* below each one, or Settings → *General*, turns them off.
+* **Browser extension 1.4.0** (in the stores once they have reviewed it):
+  * *Download with Prism* on a magnet link opens it in Prism. Thanks to limburatorul ([PR #274](https://github.com/FortoGraphy/prism-download-manager/pull/274))!
+  * *Capture only with the key* ([#191](https://github.com/FortoGraphy/prism-download-manager/issues/191)): the browser keeps downloads, and holding the key while
+    clicking a link sends that one to Prism. Off by default. Thanks to JlassiRafet ([PR #254](https://github.com/FortoGraphy/prism-download-manager/pull/254))!
+  * *Let me move the video button*, remembered per site. Off by default. Thanks to tousifnehal
+    ([PR #366](https://github.com/FortoGraphy/prism-download-manager/pull/366))!
+  * Firefox no longer keeps a second copy of a captured download ([#371](https://github.com/FortoGraphy/prism-download-manager/issues/371)).
+  * The video button no longer stops RTX Video Super Resolution or HDR ([#369](https://github.com/FortoGraphy/prism-download-manager/issues/369)), Facebook and
+    Douyin videos are named after the post ([#321](https://github.com/FortoGraphy/prism-download-manager/issues/321)), Facebook and Instagram videos work again
+    (thanks to limburatorul, [PR #304](https://github.com/FortoGraphy/prism-download-manager/pull/304)), and Kick is on the list.
+  * Persian, right to left, and the extension follows Prism's language. Thanks to EbiDevSharp
+    ([PR #367](https://github.com/FortoGraphy/prism-download-manager/pull/367))!
+* **Leave sites out of the statistics.** Settings → *Statistics* → *Hidden sites*. Thanks to abid112
+  ([PR #380](https://github.com/FortoGraphy/prism-download-manager/pull/380))!
+* **The sidebar slides** when it collapses or expands. Thanks to abid112 ([PR #379](https://github.com/FortoGraphy/prism-download-manager/pull/379))!
+* **Drag to move** ([#355](https://github.com/FortoGraphy/prism-download-manager/issues/355)). A finished file dragged into a folder in Explorer can be moved as well
+  as copied, as Explorer decides for its own files (on the same drive it moves; Shift and Ctrl
+  choose). Prism follows the moved file.
+* **Armenian** (Հայերեն) for the app ([#395](https://github.com/FortoGraphy/prism-download-manager/issues/395)).
+
+### Fixes
+
+* **One window per download** ([#374](https://github.com/FortoGraphy/prism-download-manager/issues/374)). Double-clicking a download whose progress window is open
+  brings that window forward instead of opening its details too.
+* **Long queues** ([#397](https://github.com/FortoGraphy/prism-download-manager/discussions/397)): a queue's files tab cut off the list from about the 11th file; the
+  whole list now scrolls and can be reordered.
+* **The system title bar on Linux** ([#236](https://github.com/FortoGraphy/prism-download-manager/issues/236)): with it on, the main window keeps its buttons; the
+  window reopens to apply it.
+* **The text next to a checkbox ticks it.** Clicking the words ticked the box and straight away
+  unticked it again; only the box itself worked.
+
+## What's new in 1.3.5
+
+* **Playlists in their own folder** ([#375](https://github.com/FortoGraphy/prism-download-manager/issues/375)). For a playlist, the video window has
+  *Put playlists in their own folder*, and Settings → *Video & streams* has the same switch: the
+  videos go to a folder named after the playlist, inside the folder the window shows. Off by
+  default; the choice is remembered.
+* **Kick** ([#385](https://github.com/FortoGraphy/prism-download-manager/issues/385)) is a video site for Prism: a link to a Kick video opens the video window
+  with its qualities.
+* **The Solar Hijri calendar** for Persian: dates, the scheduler and its date picker use it, and
+  Settings → *General* → *Calendar* switches to the Gregorian one. Thanks to EbiDevSharp
+  ([PR #335](https://github.com/FortoGraphy/prism-download-manager/pull/335))!
+* **Columns from the list's header** ([#377](https://github.com/FortoGraphy/prism-download-manager/issues/377)): right-click the column headers to show or
+  hide columns, as the *Columns* button does.
+* **Downloads only the browser can get stay in the browser.** A link that gives Prism *Not found*
+  (404 or 410) while the browser is already receiving it (a file made by the page, as on
+  wormhole.app, or a link good for one download) is left to the browser instead of failing in
+  Prism. Thanks to HectorEspejo ([PR #382](https://github.com/FortoGraphy/prism-download-manager/pull/382))!
+
+### Fixes
+
+* **Bandcamp downloads no longer stall** ([#336](https://github.com/FortoGraphy/prism-download-manager/issues/336)). A server that sends a file only from its
+  start answered every connection after the first with the whole file, and Prism kept asking
+  again. A new download from such a server now starts over once with one connection and finishes.
+* **Torrents start again after a restart** ([#280](https://github.com/FortoGraphy/prism-download-manager/issues/280)). With *Continue downloads when Prism
+  starts*, a torrent resumed while Prism still checked its data stayed paused (with 0 peers) until
+  it was paused and resumed by hand.
+* **Videos when Prism starts with Windows** ([#386](https://github.com/FortoGraphy/prism-download-manager/issues/386)): yt-dlp could stop with "Permission
+  denied: 'C:\Windows\system32\…'". Prism no longer works in the Windows folder.
+* **Updates through the proxy** ([#381](https://github.com/FortoGraphy/prism-download-manager/issues/381)): checking for an update and downloading it go
+  through the proxy set in Settings → *Proxy*, unless GitHub is on its bypass list.
+* **The scheduler's *Once* date** starts on today's date, also just after midnight (it could show
+  the day before).
 
 ## What's new in 1.3.4
 

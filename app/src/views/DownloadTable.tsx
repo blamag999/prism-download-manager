@@ -13,10 +13,12 @@ import { bytesLine, canPause, displayName, formatPct, metaLine, progressOf, stat
 import { shortcutKey } from "../lib/platform";
 import { clickSelect, dragSelect, type MoveKey, moveSelect } from "../lib/selection";
 import { api } from "../lib/api";
+import { archiveNote, archiveStatus, extractProblem } from "../lib/archive";
 import { useApp, useCategoriesShown } from "../lib/store";
 import { attempt, useUi } from "../lib/ui";
 import { EmptyState } from "./EmptyState";
 import { itemMenu } from "./itemMenu";
+import { columnMenu } from "./TitleRow";
 import { useVisibleIds } from "./useListing";
 import { showInFolderLabel } from "../lib/platform";
 
@@ -278,7 +280,14 @@ function Header({ cols, ids }: { cols: ColumnDef[]; ids: string[] }) {
     window.addEventListener("pointercancel", up);
   };
   return (
-    <div className="thead cols" role="row">
+    <div
+      className="thead cols"
+      role="row"
+      onContextMenu={(e) => {
+        e.preventDefault();
+        openMenuAt({ x: e.clientX, y: e.clientY }, columnMenu());
+      }}
+    >
       {/* Selects (or unselects) everything the list shows, like Ctrl+A (#227). */}
       <div role="columnheader" aria-label={t("Selection")} className={`chk chk--all${picked ? " chk--some" : ""}`} onMouseDown={(e) => e.stopPropagation()}>
         {ids.length > 0 && (
@@ -372,7 +381,10 @@ const Row = memo(function Row({ id, index, top, cols, selected, fresh, compact, 
   const live = status === "downloading";
   // Finished, but the file is no longer where it was saved (#225): a quiet word under the name
   // (a dot on the file's icon in compact rows); the status stays Completed.
-  const missing = gone && status === "completed";
+  // What became of a finished archive (#339): a word under the name, as for a missing file.
+  const note = status === "completed" ? archiveNote(item) : null;
+  const archiveWord = archiveStatus(note);
+  const missing = gone && status === "completed" && !note?.deleted;
   const dragOut = CAN_DRAG_OUT && status === "completed" && !gone;
 
   const cell = (c: ColumnDef) => {
@@ -397,6 +409,18 @@ const Row = memo(function Row({ id, index, top, cols, selected, fresh, compact, 
                   {missing && (
                     <span className="name__missing" data-tip={t("Moved or deleted since it was downloaded.")}>
                       {t("File missing")}
+                      {" · "}
+                    </span>
+                  )}
+                  {note && archiveWord && (
+                    <span className={`name__archive name__archive--${note.state}`} data-tip={note.state === "extracted" ? note.folder : note.state === "failed" || note.state === "waiting" ? extractProblem(note.state === "waiting" ? "missingParts" : note.reason, note.detail) : undefined}>
+                      {note.state === "needsPassword" ? (
+                        <button type="button" className="link-btn" onMouseDown={(e) => e.stopPropagation()} onClick={() => useUi.getState().openDialog({ kind: "archivePassword", id })}>
+                          {t("Enter password…")}
+                        </button>
+                      ) : (
+                        archiveWord
+                      )}
                       {" · "}
                     </span>
                   )}

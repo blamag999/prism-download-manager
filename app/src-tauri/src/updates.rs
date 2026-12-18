@@ -47,6 +47,26 @@ fn can_self_update() -> bool {
     }
 }
 
+/// Where the updater looks for `latest.json` (tauri.conf.json); its host decides whether the
+/// bypass list applies.
+const UPDATE_ENDPOINT: &str =
+    "https://github.com/FortoGraphy/prism-download-manager/releases/latest/download/latest.json";
+
+/// The updater, through the proxy set in Settings › Proxy (#381). Without one it keeps its
+/// own behaviour: the system proxy.
+fn updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, String> {
+    let mut builder = app.updater_builder();
+    if let Some(core) = app.try_state::<Core>()
+        && let Some(proxy) = core.proxy_url_for(UPDATE_ENDPOINT)
+    {
+        match url::Url::parse(&proxy) {
+            Ok(url) => builder = builder.proxy(url),
+            Err(e) => tracing::warn!("update check: proxy ignored: {e}"),
+        }
+    }
+    builder.build().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> CmdResult<Option<UpdateInfo>> {
     if !upstream_updates_enabled() { return Ok(None); }
@@ -54,8 +74,7 @@ pub async fn check_update(app: AppHandle) -> CmdResult<Option<UpdateInfo>> {
     if crate::packaged::is_packaged() {
         return Ok(None);
     }
-    let updater = app.updater().map_err(|e| e.to_string())?;
-    let update = updater.check().await.map_err(|e| {
+    let update = updater(&app)?.check().await.map_err(|e| {
         tracing::info!("update check failed: {e}");
         e.to_string()
     })?;
@@ -72,9 +91,7 @@ pub async fn install_update(app: AppHandle) -> CmdResult<()> {
     if !can_self_update() {
         return Err("This installation is updated by your package manager or by hand.".into());
     }
-    let update = app
-        .updater()
-        .map_err(|e| e.to_string())?
+    let update = updater(&app)?
         .check()
         .await
         .map_err(|e| e.to_string())?

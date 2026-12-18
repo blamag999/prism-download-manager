@@ -51,6 +51,9 @@ pub struct NewItem {
     pub grabber_project: Option<String>,
     /// The HLS/DASH quality picked from the page menu's list (`None`: the best one).
     pub variant: Option<prism_engine::VariantSelection>,
+    /// "Open when finished" ticked or unticked in the window (`None`: as Settings › Downloads
+    /// says, #391).
+    pub open_when_finished: Option<bool>,
 }
 
 pub(crate) struct PendingCapture {
@@ -86,6 +89,8 @@ pub struct CaptureDecision {
     pub remember_dir: bool,
     /// Resolution when the file already exists.
     pub conflict: Option<ConflictAction>,
+    /// "Open when finished", when the user changed it (#391).
+    pub open_when_finished: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -120,12 +125,16 @@ pub struct VideoDecision {
     pub context: Option<serde_json::Value>,
     /// Playlists: download the entries one after another (the "One at a time" queue).
     pub one_at_a_time: bool,
+    /// Playlists: in a folder named after the playlist (#375). `None` = as Settings › Video says.
+    pub playlist_folder: Option<bool>,
     /// A single video: only this part of it ("from 1:23 to 2:45").
     pub section: Option<prism_video::Section>,
     /// A single video: the name typed in the window (#94). The format decides the extension.
     pub file_name: Option<String>,
     /// When a file of that name is already in the folder: keep both (the default) or replace it.
     pub conflict: Option<ConflictAction>,
+    /// A single video: "Open when finished", when the user changed it (#391).
+    pub open_when_finished: Option<bool>,
 }
 
 /// One playlist entry picked in the video dialog. A plain URL string is accepted too.
@@ -353,6 +362,7 @@ impl Core {
             }
             Some(req)
         });
+        super::extract::set_open_choice(&mut request, n.open_when_finished);
         // A torrent link added without its torrent (a batch, quiet copied links): the torrent
         // engine reads it from the link itself (#20).
         if kind == ItemKind::Torrent
@@ -783,6 +793,7 @@ impl Core {
             n.password = d.password;
         }
         n.conflict = d.conflict.or(Some(ConflictAction::Rename));
+        n.open_when_finished = d.open_when_finished;
         let mut items = self.add_items(vec![n], d.mode)?;
         let item = items.pop().ok_or_else(|| anyhow!("nothing added"))?;
         if let Some(final_url) = info.final_url {
@@ -1067,6 +1078,27 @@ impl Core {
         let last_index = d.entries.iter().filter_map(|e| e.index).max();
         // Numbers as wide as the last position: 01..99, 001..120.
         let width = last_index.map_or(2, |m| m.to_string().len().max(2));
+        // #375: the playlist's videos in a folder named after it, inside the chosen folder.
+        let playlist_dir = (playlist
+            && d.playlist_folder.unwrap_or(settings.video.playlist_folder))
+        .then(|| {
+            // The whole title as one folder name: its slashes too (`⧸`, like yt-dlp).
+            d.title
+                .as_deref()
+                .map(|t| super::sanitize_name(&prism_video::template::sanitize_component(t.trim())))
+        })
+        .flatten()
+        .filter(|name| !name.is_empty() && name != "." && name != "..");
+        let playlist_dir = playlist_dir.map(|name| {
+            let audio = jobs::choice_is_audio(&d.choice);
+            d.save_dir
+                .clone()
+                .filter(|dir| !dir.as_os_str().is_empty())
+                .unwrap_or_else(|| {
+                    self.resolve_save_dir(&settings, if audio { "music" } else { "video" })
+                })
+                .join(name)
+        });
         let entries: Vec<NewItem> = if playlist {
             d.entries
                 .iter()
@@ -1094,7 +1126,7 @@ impl Core {
                     {
                         *name = numbered_name(name, i, width);
                     }
-                    n.save_dir = d.save_dir.clone();
+                    n.save_dir = playlist_dir.clone().or_else(|| d.save_dir.clone());
                     n.conflict = d.conflict;
                     n
                 })
@@ -1125,6 +1157,7 @@ impl Core {
             }
             n.save_dir = d.save_dir.clone();
             n.conflict = d.conflict;
+            n.open_when_finished = d.open_when_finished;
             vec![n]
         };
         if playlist && d.one_at_a_time && matches!(d.mode, StartMode::Now | StartMode::Later) {
@@ -1536,6 +1569,7 @@ impl Core {
             "excludedSites": s.capture.excluded_sites,
             "minSize": s.capture.min_size_kb * 1024,
             "bypassKey": s.capture.bypass_key,
+            "holdToCapture": s.capture.hold_to_capture,
             "showVideoButton": s.capture.video_button,
             "videoButtonStyle": s.capture.video_button_style,
             "videoSites": VIDEO_SITES,
@@ -1605,7 +1639,13 @@ impl Core {
                         *cur_kind = kind;
                     }
                 }
-                serde_json::json!({"ok": true, "app": app, "protocol": 1, "settings": self.capture_rules()})
+                serde_json::json!({
+                    "ok": true,
+                    "app": app,
+                    "protocol": 1,
+                    "language": self.settings().general.language,
+                    "settings": self.capture_rules(),
+                })
             }
             "status" | "ping" => {
                 serde_json::json!({"ok": true, "app": app, "captureEnabled": self.settings().capture.enabled})
@@ -1623,6 +1663,16 @@ impl Core {
                         .and_then(|u| u.host_str().map(str::to_string))
                         .unwrap_or_default()
                 );
+                // "Capture only with the key" (#191): an extension older than 1.4.0 doesn't know
+                // the setting and hands over every download it catches. Those stay in the
+                // browser, as the setting says; a newer extension tells how it decided.
+                if s("source").as_deref() == Some("capture")
+                    && msg.get("holdToCapture").is_none()
+                    && self.settings().capture.holds_to_capture()
+                {
+                    tracing::info!("left to the browser: capture only with the key held");
+                    return serde_json::json!({"ok": true, "accepted": false, "reason": "holdToCapture"});
+                }
                 let Some(url) = s("url").or_else(|| s("finalUrl")) else {
                     return fail("bad_request", "missing url".into());
                 };
@@ -1669,9 +1719,14 @@ impl Core {
                 // Sites behind a bot check (Cloudflare's "Just a moment...", e.g. softpedia.com)
                 // answer Prism with a page only the browser gets past. Try the link first, briefly
                 // so the browser's download isn't held up, and leave such downloads to the browser.
+                // A 404 or 410 for a download the browser is already getting: the file exists only
+                // in the browser (a page's service worker makes it, as wormhole.app does with the
+                // files it decrypts in the tab) or the link was good for one download. "Download
+                // with Prism" has no browser download to keep, so its dialog still explains it.
                 let probed = self.try_link(&n, &settings).await;
+                let captured = s("source").as_deref() == Some("capture");
                 if let Some(Err(f)) = &probed
-                    && f.browser_only
+                    && (f.browser_only || (captured && f.not_found))
                 {
                     tracing::info!("left to the browser: {}", f.message);
                     let host = url::Url::parse(&n.url)
@@ -2084,6 +2139,7 @@ const VIDEO_SITES: &[&str] = &[
     "vkvideo.ru",
     "ok.ru",
     "linkedin.com",
+    "kick.com",
 ];
 
 /// Pages of sites whose yt-dlp extractor only reads single posts (LinkedIn, Instagram): a
@@ -2415,6 +2471,13 @@ mod tests {
         assert!(is_video_page("https://youtu.be/aqz-KE-bpKQ"));
         assert!(is_video_page("https://vimeo.com/76979871"));
         assert!(is_video_page("https://m.youtube.com/shorts/abc"));
+        // #385: Kick's videos and clips.
+        assert!(is_video_page(
+            "https://kick.com/xqc/videos/01a2819f-75e8-7a5f-aa76-bbb6d787dd5f"
+        ));
+        assert!(is_video_page(
+            "https://kick.com/xqc/clips/clip_01M9Y51WGSHZ3Z1Z9NB7YA7HE0"
+        ));
         // #25: VK serves videos on vk.ru and vkvideo.ru too.
         assert!(is_video_page("https://vk.ru/video-12345_67890"));
         assert!(is_video_page("https://vkvideo.ru/video-12345_67890"));
