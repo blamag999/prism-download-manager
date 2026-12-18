@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub general: General,
@@ -40,6 +40,34 @@ pub struct Settings {
     pub last_seen_version: String,
 }
 
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            general: General::default(),
+            appearance: Appearance::default(),
+            downloads: Downloads::default(),
+            connection: Connection::default(),
+            proxy: Proxy::default(),
+            capture: Capture::default(),
+            sounds: Sounds::default(),
+            clipboard: Clipboard::default(),
+            grabber: Grabber::default(),
+            antivirus: Antivirus::default(),
+            archives: ArchiveSettings::default(),
+            video: Video::default(),
+            hugging_face: HuggingFace::default(),
+            automation: Automation::default(),
+            send: SendSettings::default(),
+            announcements: AnnouncementSettings::default(),
+            hidden_statistics_sites: Vec::new(),
+            shortcuts: BTreeMap::new(),
+            // Lite: keep the setup guide available manually, without auto-showing on first run.
+            onboarding_done: true,
+            last_seen_version: String::new(),
+        }
+    }
+}
+
 /// Announcements from Prism's authors.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -53,7 +81,7 @@ pub struct AnnouncementSettings {
 impl Default for AnnouncementSettings {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             seen: Vec::new(),
         }
     }
@@ -312,7 +340,7 @@ impl Default for Appearance {
             reduce_transparency: true,
             window_material: false,
             system_title_bar: false,
-            lightweight: false,
+            lightweight: true,
             visible_columns: [
                 "name", "size", "status", "progress", "speed", "eta", "added",
             ]
@@ -1137,7 +1165,7 @@ mod tests {
     }
 
     #[test]
-    fn lightweight_mode_is_off_until_turned_on() {
+    fn lightweight_mode_defaults_on_in_lite_and_can_be_toggled() {
         // Settings from before it (#396) load with it off.
         let old: Settings =
             serde_json::from_str(r#"{"appearance":{"theme":"dark","windowMaterial":true}}"#)
@@ -1145,14 +1173,31 @@ mod tests {
         assert!(!old.appearance.lightweight);
         assert!(old.appearance.window_material);
         let mut s = Settings::default();
-        assert!(!s.appearance.lightweight);
-        s.apply_patch(&serde_json::json!({"appearance": {"lightweight": true}}))
-            .unwrap();
         assert!(s.appearance.lightweight);
-        // The settings it overrides keep their own values for when it's off again.
-        assert!(s.appearance.window_material);
         assert!(!s.appearance.material());
-        s.appearance.lightweight = false;
+        s.apply_patch(&serde_json::json!({"appearance": {"lightweight": false, "windowMaterial": true}}))
+            .unwrap();
+        assert!(!s.appearance.lightweight);
         assert!(s.appearance.material());
+        s.appearance.lightweight = true;
+        assert!(!s.appearance.material());
+    }
+
+    #[test]
+    fn lite_defaults_match_profile() {
+        let s = Settings::default();
+        assert!(!s.general.check_updates);
+        assert!(!s.announcements.enabled);
+        assert!(!s.automation.enabled);
+        assert!(s.onboarding_done);
+        assert!(!s.archives.auto_extract);
+        assert!(!s.downloads.open_when_finished);
+        assert!(s.appearance.lightweight);
+        assert_eq!(s.appearance.density, Density::Compact);
+        assert_eq!(s.appearance.motion, MotionPref::Reduced);
+        assert!(s.appearance.reduce_transparency);
+        assert!(!s.appearance.window_material);
+        assert_eq!(s.appearance.hidden_tools, ["grabber", "model"]);
+        assert_eq!(s.appearance.hidden_sidebar, ["tools", "grabber"]);
     }
 }

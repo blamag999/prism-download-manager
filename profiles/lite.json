@@ -1,8 +1,9 @@
 {
   "schema_version": 1,
   "profile": "prism-lite",
-  "status": "design-only-not-wired-to-build; migration pending",
-  "upstream_baseline": "v1.3.4",
+  "status": "defaults-wired-in-rust-core; profile-file-is-declarative-spec",
+  "upstream_baseline": "v1.4.0",
+  "target_version": "v1.4.0-lite.1",
   "target": [
     "windows-x64"
   ],
@@ -25,17 +26,28 @@
     "torrent_magnet"
   ],
   "exclude_from_lite_build": [],
-  "optional_disabled_by_default": [
-    "drop_zone",
-    "prism_send",
+  "runtime_disabled": [
+    "upstream_binary_updater"
+  ],
+  "disabled_by_default": [
+    "check_updates",
     "announcements",
-    "setup_guide",
+    "setup_guide_auto_show",
     "auto_extract",
-    "open_on_finish"
+    "open_on_finish",
+    "mcp_automation"
+  ],
+  "ui_hidden_by_default": [
+    "prism_send",
+    "hugging_face",
+    "site_grabber",
+    "standalone_media_tools"
   ],
   "ui": {
     "style": "compact",
     "animations": "reduced",
+    "reduce_transparency": true,
+    "window_material": false,
     "themes": [
       "light",
       "dark"
@@ -45,7 +57,6 @@
   "release": {
     "automatic": false,
     "updater": "disabled-until-independent-signing",
-    "github_actions": "no-automatic-execution-approved"
-  },
-  "target_baseline": "v1.4.0"
+    "github_actions": "manual-workflow_dispatch-only"
+  }
 }
